@@ -1,0 +1,13 @@
+# Same files on macOS, Linux and Windows: text is normalised by git (LF in the repository, the platform's own on checkout);
+# binary files are never touched.
+* text=auto
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tif binary
+*.tiff binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.svg text

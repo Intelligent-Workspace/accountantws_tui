@@ -1,0 +1,29 @@
+# Python / tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Anything the app produces or keeps for a person: downloaded client files and secrets. NEVER commit these.
+# (The app keeps its settings and the redaction key in ~/.config/accountantws_tui/, outside this folder. This is a safety net.)
+downloads/
+out/
+*.key
+redaction.key
+settings.json
+.env
+.env.*
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
