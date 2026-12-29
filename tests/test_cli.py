@@ -126,7 +126,7 @@ def test_exit_codes_command_needs_no_login_and_matches_the_enum(server):
     assert code == 0
     listed = json.loads(out)["exit_codes"]
     assert [c["code"] for c in listed] == [int(c) for c in ExitCode]
-    assert all(c["meaning"] for c in listed) and {"ok", "partial", "usage", "login_failed", "not_found", "server_error", "unredactable"} == {c["name"] for c in listed}
+    assert all(c["meaning"] for c in listed) and {"ok", "partial", "usage", "login_failed", "not_found", "server_error", "unredactable", "state_file"} == {c["name"] for c in listed}
     assert server.requests == []  # never contacted the server
     text = invoke(server, ["exit-codes"], env={})[1]
     assert "login_failed" in text
@@ -386,3 +386,14 @@ def test_real_names_never_switches_redaction_off():
     ExportFilesCommand().add_arguments(parser)
     assert parser.parse_args(["--email", "a@b.com", "--year", "2024", "--real-names"]).real_names is True
     assert [o for a in parser._actions for o in a.option_strings if "redact" in o] == ["--redact-ein"]
+
+
+def test_export_files_keeps_the_file_map_and_ledger_and_a_damaged_ledger_gives_exit_7(server, tmp_path):
+    code, out, _ = invoke(server, ["--json", "export-files", "--email", "ann@example.com", "--year", "2024", "--dest", str(tmp_path)])
+    assert code == 0
+    mapped = json.loads((tmp_path / "client_7" / "2024" / "personal" / "from_client" / "file_map.json").read_text())["files"][0]
+    assert mapped["file"] == "redacted/w2.pdf" and mapped["file_type"] == "W2" and (tmp_path / "client_7" / "downloaded_files.json").exists()
+    (tmp_path / "client_7" / "downloaded_files.json").write_text("garbage")
+    code, out, _ = invoke(server, ["--json", "export-files", "--email", "ann@example.com", "--year", "2024", "--dest", str(tmp_path)])
+    assert code == ExitCode.STATE_FILE and json.loads(out)["error"]["code"] == "state_file"
+    assert (tmp_path / "client_7" / "downloaded_files.json").read_text() == "garbage"

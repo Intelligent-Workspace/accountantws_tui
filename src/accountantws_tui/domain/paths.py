@@ -22,6 +22,16 @@ def safe_part(text: str, fallback: str = "unnamed") -> str:
     return shorten_name(cleaned, MAX_COMPONENT) or fallback
 
 
+def client_folder(client_name: str, client_id: int, real_names: bool) -> str:
+    """The folder's name for one client: `<name>_<id>` (real names, easy to find by hand) or `client_<id>` (safe to show an agent)."""
+    return f"{client_name}_{client_id}" if real_names else f"client_{client_id}"
+
+
+def client_root(destination: Path, folder: str) -> Path:
+    """Where everything of one client is saved."""
+    return destination / safe_part(folder, "client")
+
+
 _AUTO = object()
 
 
@@ -36,10 +46,14 @@ class FilePathPlanner:
     """
 
     def __init__(self, root: Path, client_folder: str, clean: Callable[[str], str] | None = None, max_path: int | None | object = _AUTO):
-        self._root = root / safe_part(client_folder, "client")
+        self._root = client_root(root, client_folder)
         self._max_path = path_limit() if max_path is _AUTO else max_path   # Windows refuses paths of 260 characters; None: no limit
         self._used: set[Path] = set()
         self._clean = clean or (lambda text: text)   # e.g. redact personal data out of file and business names
+
+    def reserve(self, paths) -> None:
+        """Paths saved by an earlier run: a new file with the same name must not overwrite them."""
+        self._used.update(Path(path) for path in paths)
 
     def path_for(self, file: ClientFile, redacted: bool = True) -> Path:
         folder = self._root / (str(file.year) if file.year else "no_year")

@@ -1,6 +1,8 @@
 """Builds the redaction pipeline for one client. Built once at login; `for_client` is cheap."""
 from __future__ import annotations
 
+from typing import Callable
+
 from .barcodes import BarcodeFinder
 from .categories import Category
 from .detectors import DetectionContext, KnownPerson
@@ -22,11 +24,11 @@ class RedactionService:
         self._ocr = ocr or OcrEngine()
         self._barcodes = barcodes or BarcodeFinder()
 
-    def for_client(self, known_people: tuple[KnownPerson, ...], categories: frozenset[Category]) -> RedactionPipeline:
+    def for_client(self, known_people: tuple[KnownPerson, ...], categories: frozenset[Category], cancelled: Callable[[], bool] | None = None) -> RedactionPipeline:
         if self._tokens is None:   # the key is only created when something is actually redacted
             self._tokens = TokenFactory(self._key_store.load_or_create())
         text = TextRedactor(categories, DetectionContext(known_people), self._tokens)
         planner = PagePlanner(text, self._barcodes, self._tokens, barcodes_enabled=Category.BARCODE in categories)
-        kit = Toolkit(text, planner, self._ocr, self._barcodes)
+        kit = Toolkit(text, planner, self._ocr, self._barcodes, cancelled or (lambda: False))
         images = ImageRedactor(kit)
         return RedactionPipeline([PdfRedactor(kit), images, OoxmlRedactor(kit, images)], text)

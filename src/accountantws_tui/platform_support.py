@@ -88,6 +88,54 @@ def open_folder(path: Path, platform: str | None = None, popen: Callable[..., ob
         popen(["xdg-open", str(path)])
 
 
+# ------------------------------------------------------------------------------------------------ the system clipboard
+def _clipboard_commands(platform: str | None, which: Callable[[str], str | None]) -> tuple[list[str] | None, list[str] | None]:
+    """(command that copies stdin to the clipboard, command that prints the clipboard) for this system, or None where there is no tool."""
+    system = platform or sys.platform
+    if system == "darwin":
+        return ["pbcopy"], ["pbpaste"]
+    if system == "win32":
+        return ["clip"], ["powershell", "-NoProfile", "-Command", "Get-Clipboard -Raw"]
+    for copy, paste in ((["wl-copy"], ["wl-paste", "--no-newline"]), (["xclip", "-selection", "clipboard"], ["xclip", "-selection", "clipboard", "-o"]),
+                        (["xsel", "--clipboard", "--input"], ["xsel", "--clipboard", "--output"])):
+        if which(copy[0]):
+            return copy, paste
+    return None, None
+
+
+def copy_to_system_clipboard(text: str, platform: str | None = None, which: Callable[[str], str | None] = shutil.which,
+                             run: Callable[..., object] = subprocess.run) -> bool:
+    """Put text on the system clipboard with the system's own tool. True when it worked. (A terminal's own clipboard escape code is not
+    understood by every terminal, for example not by macOS Terminal, so the app uses this as well.)"""
+    command, _ = _clipboard_commands(platform, which)
+    if command is None:
+        return False
+    # Windows `clip` reads the console code page unless the input is UTF-16 with a byte order mark: names with accents would be damaged.
+    data = ("\ufeff" + text).encode("utf-16-le") if is_windows(platform) else text.encode("utf-8")
+    try:
+        run(command, input=data, check=True, capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return True
+
+
+def read_system_clipboard(platform: str | None = None, which: Callable[[str], str | None] = shutil.which,
+                          run: Callable[..., object] = subprocess.run) -> str | None:
+    """The text on the system clipboard, or None when it cannot be read (no tool, or an empty or non-text clipboard)."""
+    _, command = _clipboard_commands(platform, which)
+    if command is None:
+        return None
+    try:
+        result = run(command, check=True, capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    output = getattr(result, "stdout", None)
+    if not isinstance(output, bytes):
+        return None
+    text = output.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    return text.removesuffix("\n") if is_windows(platform) else text   # PowerShell adds a final line break
+
+
 # ------------------------------------------------------------------------------------------------ file names
 def is_reserved_windows_name(name: str) -> bool:
     return name.split(".", 1)[0].strip().casefold() in _WINDOWS_RESERVED

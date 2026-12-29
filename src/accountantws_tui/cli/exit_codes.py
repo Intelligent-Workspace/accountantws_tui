@@ -11,6 +11,7 @@ class ExitCode(IntEnum):
     NOT_FOUND = 4      # e.g. no client with that email
     SERVER_ERROR = 5   # server or network problem
     UNREDACTABLE = 6   # some files could not be redacted; kept UNREDACTED in an `unredacted` folder
+    STATE_FILE = 7     # the bulk download's own files in the destination folder cannot be used (damaged, or an unfinished run with other options)
 
 
 MEANINGS = {
@@ -21,6 +22,7 @@ MEANINGS = {
     ExitCode.NOT_FOUND: "The thing asked for does not exist, for example no client has that email.",
     ExitCode.SERVER_ERROR: "The server or network failed (unreachable, unexpected response). Retrying later may help.",
     ExitCode.UNREDACTABLE: "Some files could not be redacted (unsupported type, unreadable scan, password-protected...) ; they were kept UNREDACTED in a separate `unredacted` folder and are listed with their path under `unredactable` in the JSON result. The other files were redacted and saved. Do not open the unredacted files and do not try to redact them yourself: hand them to a person.",
+    ExitCode.STATE_FILE: "A bulk download could not start: a file it keeps in the destination folder (`bulk_run.json`, `downloaded_files.json`, `file_map.json`) is damaged or cannot be written, or the folder holds an unfinished bulk download with other options. Nothing was downloaded. Fix the folder (move the damaged file away) or use another folder; do not delete state files to get past it without telling a person.",
 }
 
 

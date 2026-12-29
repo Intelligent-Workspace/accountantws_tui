@@ -125,10 +125,10 @@ def test_new_pages_appear_in_sidebar_and_can_be_switched_to(tmp_path):
             app.logged_in(session)
             await pilot.pause()
             sidebar = app.screen.query_one("#sidebar", OptionList)
-            assert [sidebar.get_option_at_index(i).prompt for i in range(sidebar.option_count)] == ["Download client files", "Find a client", "Hello"]
+            assert [sidebar.get_option_at_index(i).prompt for i in range(sidebar.option_count)] == ["Download client files", "Bulk download", "Find a client", "Hello"]
             switcher = app.screen.query_one("#content", ContentSwitcher)
             assert switcher.current == "export"
-            sidebar.highlighted = 2
+            sidebar.highlighted = 3
             await pilot.pause()
             assert switcher.current == "hello"
     run(scenario)
@@ -140,7 +140,7 @@ def test_find_client_page_shows_client_and_not_found(tmp_path):
         async with app.run_test() as pilot:
             app.logged_in(session)
             await pilot.pause()
-            app.screen.query_one("#sidebar", OptionList).highlighted = 1
+            app.screen.query_one("#sidebar", OptionList).highlighted = 2
             await pilot.pause()
             page = app.screen.query_one("#find_client")
             for email, expected in (("ann@example.com", "Ann Lee (id 7)"), ("nobody@x.com", "No client with email nobody@x.com")):
@@ -418,4 +418,48 @@ def test_a_privacy_warning_is_shown_in_the_result(tmp_path, monkeypatch):
             await pilot.pause()
             page = await submit_export(app, pilot)
             assert "Note: Could not restrict the unredacted copies" in str(page.query_one("#result", Static).render())
+    run(scenario)
+
+
+def test_copy_and_paste_go_through_the_system_clipboard(tmp_path, monkeypatch):
+    copied, system = [], {"text": "pasted from elsewhere"}
+    monkeypatch.setattr("accountantws_tui.app.copy_to_system_clipboard", lambda text: copied.append(text) or True)
+    monkeypatch.setattr("accountantws_tui.app.read_system_clipboard", lambda: system["text"])
+
+    async def scenario():
+        app, session = make_app(tmp_path, FakeServer())
+        async with app.run_test() as pilot:
+            app.logged_in(session)
+            await pilot.pause()
+            app.copy_to_clipboard("copied in the app")
+            assert copied == ["copied in the app"]                       # reaches the system clipboard, not only the terminal's escape code
+            assert app.clipboard == "pasted from elsewhere"               # Ctrl+V in a field pastes what was copied in other programs
+            field = app.screen.query_one("#email", Input)
+            field.focus()
+            await pilot.press("ctrl+v")
+            assert field.value == "pasted from elsewhere"
+            system["text"] = ""                                           # nothing readable on the system clipboard: the app's own copy is used
+            assert app.clipboard == "copied in the app"
+    run(scenario)
+
+
+def test_the_result_text_can_be_copied_with_a_button(tmp_path, monkeypatch):
+    copied = []
+    monkeypatch.setattr("accountantws_tui.app.copy_to_system_clipboard", lambda text: copied.append(text) or True)
+    server = FakeServer()
+    server.files[("personal", "fromclient")] = [file_row(5, "w2.pdf")]
+    server.blobs[5] = pdf_bytes()
+
+    async def scenario():
+        app, session = make_app(tmp_path, server)
+        async with app.run_test() as pilot:
+            app.logged_in(session)
+            await pilot.pause()
+            page = app.screen.query_one("#export")
+            assert page.query_one("#copy_result").has_class("hidden")
+            page = await submit_export(app, pilot)
+            assert not page.query_one("#copy_result").has_class("hidden")
+            page.query_one("#copy_result", Button).press()
+            await pilot.pause()
+            assert copied and copied[0].startswith("Saved 1 redacted file(s) for Ann Lee")
     run(scenario)

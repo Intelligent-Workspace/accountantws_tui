@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .errors import ServerError
-from .models import Client
+from .models import Business, Client
 from .session import ApiSession
 
 # The portal's client list is split by status. We search all of them.
@@ -22,6 +22,18 @@ class ClientsApi:
                 if client.email.strip().lower() == wanted:
                     return client
         return None
+
+    def list_active(self) -> list[Client]:
+        return self._list("active")
+
+    def list_businesses(self) -> list[Business]:
+        """The active businesses of the clients we can see (same endpoint as the client lists, section `bns_active`)."""
+        payload = self._session.get_json("api/userlist/", {"section": "bns_active"})
+        try:
+            return [Business(id=int(row["id"]), client_id=int(row["bns_user_id"]), name=row.get("bns_name") or "", type_name=row.get("bns_type_name") or "")
+                    for row in payload["data"]]
+        except (KeyError, TypeError, ValueError) as error:
+            raise ServerError("Unexpected business list shape") from error
 
     def _list(self, section: str) -> list[Client]:
         payload = self._session.get_json("api/userlist/", {"section": section})

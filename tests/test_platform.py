@@ -216,3 +216,50 @@ def test_the_cli_and_the_tui_show_the_warning(tmp_path, monkeypatch):
         results[mode] = out.getvalue()
     assert len(json.loads(results["json"])["warnings"]) == 1
     assert "Note: Could not restrict the unredacted copies" in results["text"]
+
+
+# ------------------------------------------------------------------------------------------------ the system clipboard
+from accountantws_tui.platform_support import copy_to_system_clipboard, read_system_clipboard  # noqa: E402
+
+
+class _Ran:
+    def __init__(self, stdout=b""):
+        self.calls, self.stdout = [], stdout
+
+    def __call__(self, command, **kwargs):
+        self.calls.append((command, kwargs))
+        return self
+
+
+@pytest.mark.parametrize("platform,tool", [("darwin", "pbcopy"), ("win32", "clip")])
+def test_copying_uses_the_system_tool(platform, tool):
+    run = _Ran()
+    assert copy_to_system_clipboard("Zoë Lee", platform, which=lambda name: None, run=run) is True
+    command, kwargs = run.calls[0]
+    assert command == [tool]
+    assert kwargs["input"] == (("﻿Zoë Lee").encode("utf-16-le") if platform == "win32" else "Zoë Lee".encode("utf-8"))   # accents survive on Windows too
+
+
+def test_on_linux_the_first_tool_that_is_installed_is_used():
+    run = _Ran()
+    assert copy_to_system_clipboard("x", "linux", which=lambda name: "/usr/bin/xclip" if name == "xclip" else None, run=run)
+    assert run.calls[0][0] == ["xclip", "-selection", "clipboard"]
+    assert read_system_clipboard("linux", which=lambda name: "/x" if name == "wl-copy" else None, run=_Ran(b"hi")) == "hi"
+
+
+def test_without_any_tool_nothing_is_copied_and_nothing_is_read():
+    run = _Ran()
+    assert copy_to_system_clipboard("x", "linux", which=lambda name: None, run=run) is False and not run.calls
+    assert read_system_clipboard("linux", which=lambda name: None, run=run) is None
+
+
+def test_a_failing_tool_is_reported_not_raised():
+    def broken(*args, **kwargs):
+        raise OSError("no such program")
+    assert copy_to_system_clipboard("x", "darwin", run=broken) is False and read_system_clipboard("darwin", run=broken) is None
+
+
+def test_reading_normalises_line_breaks_and_powershells_final_one():
+    assert read_system_clipboard("darwin", run=_Ran(b"a\r\nb")) == "a\nb"
+    assert read_system_clipboard("win32", run=_Ran(b"a\r\nb\r\n")) == "a\nb"
+    assert read_system_clipboard("darwin", run=_Ran(None)) is None

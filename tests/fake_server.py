@@ -13,7 +13,7 @@ class FakeServer:
     def __init__(self):
         self.password = "secret"
         self.sessions: set[str] = set()
-        self.clients = {"active": [{"id": 7, "user_full_name": "Ann Lee", "user_email": "Ann@Example.com"}], "inactive": [], "archive": []}
+        self.clients = {"active": [{"id": 7, "user_full_name": "Ann Lee", "user_email": "Ann@Example.com"}], "inactive": [], "archive": [], "bns_active": []}
         self.files: dict[tuple, list[dict]] = {}
         self.blobs: dict[int, bytes] = {}
         self.requests: list[httpx.Request] = []

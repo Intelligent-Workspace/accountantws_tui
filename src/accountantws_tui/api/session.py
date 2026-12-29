@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from .errors import AuthenticationError, DownloadError, ServerError, SessionExpiredError
+from .errors import AuthenticationError, ConnectionFailedError, DownloadError, ServerError, SessionExpiredError
 
 SIGNIN_PATH = "/signin/"
 CSRF_COOKIE = "csrftoken"
@@ -90,15 +90,23 @@ class ApiSession:
 
     def _with_relogin(self, action):
         try:
-            return action()
+            return self._reaching_the_server(action)
         except SessionExpiredError:
             if self._credentials is None:
                 raise
             self.login(self._credentials)
             try:
-                return action()
+                return self._reaching_the_server(action)
             except SessionExpiredError as error:
                 raise ServerError("Request still failing after logging in again") from error
+
+    @staticmethod
+    def _reaching_the_server(action):
+        """Network trouble (no internet, timeout, dropped connection) becomes one error type that callers can recognise and retry later."""
+        try:
+            return action()
+        except httpx.TransportError as error:
+            raise ConnectionFailedError(f"Could not reach the server ({type(error).__name__})") from error
 
     def _get_json_once(self, path: str, params: dict[str, Any] | None) -> Any:
         response = self._http.get(path.lstrip("/"), params=params)

@@ -45,6 +45,7 @@ class ExportFilesPage(Page):
         yield ProgressBar(id="progress", show_eta=False)
         yield Static("", id="result")
         yield Button("Open folder", id="open_folder", classes="hidden")
+        yield Button("Copy the result text", id="copy_result", classes="hidden")
 
     @on(Checkbox.Changed, "#redact")
     def redaction_toggled(self, event: Checkbox.Changed) -> None:
@@ -58,6 +59,7 @@ class ExportFilesPage(Page):
     def on_mount(self) -> None:
         self.query_one("#progress").add_class("hidden")
         self._last_folder: Path | None = None
+        self._result_text = ""
 
     # ---------------------------------------------------------------- actions
     @on(Button.Pressed, "#download")
@@ -120,7 +122,14 @@ class ExportFilesPage(Page):
         self.query_one("#status", Static).update(update.message)
         self.query_one("#progress", ProgressBar).update(total=update.total, progress=update.completed)
 
+    @on(Button.Pressed, "#copy_result")
+    def copy_result(self) -> None:
+        self.app.copy_to_clipboard(self._result_text)
+        self.app.notify("The result text is on the clipboard.", title="Copied", timeout=4)
+
     def _show_result(self, text: str, severity: str) -> None:
+        self._result_text = text
+        self.query_one("#copy_result").set_class(not text, "hidden")   # only when there is something to copy
         result = self.query_one("#result", Static)
         result.remove_class("ok", "warning", "error")
         result.add_class({"information": "ok"}.get(severity, severity))

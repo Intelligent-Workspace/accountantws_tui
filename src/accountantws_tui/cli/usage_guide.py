@@ -61,6 +61,41 @@ redacted only with `--redact-ein`. Dollar amounts are kept. This cannot be switc
   Treat redacted output as strongly reduced risk, not a guarantee.
 """
 
+BULK = """\
+## `file_map.json` and the bulk download files (how to read what `export-files` and `bulk-download` save)
+
+Both commands fill the client folders the same way (`export-files` does not write `bulk_run.json`). `bulk-download` fills the `--dest` folder like this (`<section>` is `from_client`, `to_client` or `internal`):
+
+```
+<dest>/bulk_run.json                          the plan: which clients, and the status of each (pending / done / failed). Written first, updated as it goes
+<dest>/client_<id>/downloaded_files.json      ids of the files already handled for this client (a later run only downloads files that are not in it)
+<dest>/client_<id>/<year>/personal/<section>/file_map.json            metadata of every file in this section
+<dest>/client_<id>/<year>/business/<business>/<section>/file_map.json
+<dest>/client_<id>/<year>/.../<section>/redacted/<file>               the redacted files (these are the ones to read)
+<dest>/client_<id>/<year>/.../<section>/unredacted/<file>             could not be redacted: NEVER open
+```
+
+To work on the files, read each `file_map.json` instead of guessing from names. Its `files` list has one entry per file:
+
+| Field | Meaning |
+|---|---|
+| `file` | path relative to the `file_map.json` folder, e.g. `redacted/w2.pdf` |
+| `file_id` | the file's id in AccountantWS (stable across runs) |
+| `file_type` | the kind of document as filed in AccountantWS, e.g. `W2`, `1099-INT`, `Bank statement` |
+| `extension`, `year`, `version`, `uploaded_at` | what they say (`year` may be null) |
+| `category` | `personal` or `business` |
+| `business_name` | the business the file belongs to (redacted like the folder name), empty for personal files |
+| `upload_type`, `section` | who put it there: `fromclient` / `toclient` / `internal`, and the folder name that matches |
+| `client_id` | the client's id |
+| `redaction` | `redacted`, or `not_redacted` (kept for a person; has a `reason`) |
+| `agent_may_read` | `false` when `redaction` is `not_redacted`: do not open the file |
+| `redactions` | how many pieces of each kind were removed, e.g. `{"ssn": 1, "name": 2}` |
+
+Run the same command again on the same `--dest` to continue an interrupted run (it only does the clients not yet done), or later to pick up new files
+(only files not in a client's `downloaded_files.json` are downloaded). A new empty `--dest` starts from scratch. Do not edit or delete these state files.
+Exit 7 means they are damaged or belong to a run with other options: tell a person.
+"""
+
 WORKFLOW = """\
 ## Suggested workflow
 
@@ -82,7 +117,7 @@ class UsageGuide:
         parts = ["# accountantws-tui: usage guide for agents\n",
                  "A command-line tool that reads AccountantWS data through its HTTP API and adds its own features.\n",
                  "Commands: " + ", ".join(f"`{c.name}`" for c in self._commands) + ".\n",
-                 CONNECTION.replace("{no_login}", no_login), OUTPUT, self._exit_codes(), REDACTION, "## Commands\n"]
+                 CONNECTION.replace("{no_login}", no_login), OUTPUT, self._exit_codes(), REDACTION, BULK, "## Commands\n"]
         parts += [self._command(command) for command in self._commands]
         parts.append(WORKFLOW)
         return "\n".join(parts).rstrip() + "\n"
