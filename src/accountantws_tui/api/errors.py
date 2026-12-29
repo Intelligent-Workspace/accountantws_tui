@@ -23,3 +23,7 @@ class ServerError(ApiError):
 
 class DownloadError(ApiError):
     """A file could not be downloaded."""
+
+
+class ConnectionFailedError(ApiError):
+    """The server could not be reached (no internet, DNS, timeout, connection dropped). Trying again later may work."""

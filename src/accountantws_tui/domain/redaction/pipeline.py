@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .files.base import CannotRedact, FileRedactor, RedactedFile
+from .files.base import CannotRedact, FileRedactor, RedactedFile, RedactionCancelled
 from .text_engine import TextRedactor
 
 LEGACY_OFFICE = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx", ".dot": ".dotx", ".xlt": ".xltx", ".pps": ".ppsx"}
@@ -32,7 +32,7 @@ class RedactionPipeline:
             for leftover in (destination, destination.with_suffix(".png"), destination.with_name(destination.name + ".part")):
                 if leftover.exists() and leftover != source:
                     leftover.unlink()
-            if isinstance(error, CannotRedact):
+            if isinstance(error, (CannotRedact, RedactionCancelled)):
                 raise
             detail = " ".join(str(error).split())[:160]
             raise CannotRedact(f"redaction failed unexpectedly ({type(error).__name__}: {detail}); no redacted copy was produced") from error

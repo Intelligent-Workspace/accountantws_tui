@@ -101,6 +101,13 @@ Where things are kept, per user (never inside this folder, so they cannot be com
 redaction key in `~/.config/accountantws_tui/redaction.key` (on Windows: `C:\Users\<you>\.config\accountantws_tui\`). Use the **same redaction key** on every machine
 (copy the key file, or set `ACCOUNTANTWS_REDACTION_KEY`) if tokens such as `[SSN-KTBHRQZD]` must match between machines.
 
+## Copy and paste in the TUI
+
+- **Paste into a field**: your terminal's usual paste (Cmd+V on macOS, Ctrl+V or Ctrl+Shift+V on Windows Terminal / Linux) or Ctrl+V in the app; both paste what is on the system clipboard.
+- **Copy text from the screen**: drag with the mouse to select (results, status and field text), then Ctrl+C (Cmd+C on macOS). The app puts it on the system clipboard with the system's own tool (`pbcopy`, `clip`,
+  `wl-copy`, `xclip` or `xsel`; on Linux install one of them), because many terminals ignore the clipboard code a terminal app can send (macOS Terminal does). The **Copy the result text** button under a result copies all of it.
+- Ctrl+C never quits the app (Ctrl+Q does). Your terminal's own selection also works while holding Shift (Option in iTerm2; in macOS Terminal hold Fn or Option, depending on settings).
+
 ## CLI (for scripts and agents)
 
 ```
@@ -116,6 +123,41 @@ accountantws-tui export-files --email ann@example.com --year 2024 \
 - It never prompts. There is no `--password` flag on purpose.
 - Connection and output flags work before or after the command name.
 - Exit codes: 0 ok, 1 some files failed (the rest were saved), 2 bad arguments, 3 login failed, 4 not found, 5 server/network error. `accountantws-tui usage` prints a Markdown guide for agents (generated from the commands, so always current; every new command must declare `examples` and an `output_example`). `accountantws-tui exit-codes [--json]` prints this table (no login needed). With `--json`, errors are `{"error": {"code": ..., "message": ..., "exit_code": 4, "exit_code_name": "not_found"}}`.
+
+## Bulk download (many clients)
+
+TUI page **Bulk download**, CLI `accountantws-tui bulk-download`. It downloads (and redacts, always) the files of **all active clients**, or of the **active clients that
+own an active business of one type** (S Corp, LLC...). A client that is included gets **everything** (personal and business files, not just the matching business). The years
+are optional (empty = every year, also files that have no year; `2024`, `2023,2024` or a range `2021-2024`, in both the TUI field and `--year`, which can also be repeated); categories and kinds work as in the single download. Other people's names (spouse...) are not supported here: they differ per client.
+
+```
+accountantws-tui bulk-download --list-business-types
+accountantws-tui bulk-download --business-type "S Corp" --year 2024 --dest ./bulk --json
+accountantws-tui bulk-download --active --dest ./bulk --dry-run        # how many clients; nothing is downloaded
+```
+
+Everything it knows is kept **in the destination folder**, nowhere else, so the folder is the whole state:
+
+```
+<dest>/bulk_run.json                       the plan: the clients of this run and their status (pending / done / failed); written BEFORE the first download
+<dest>/<client>/downloaded_files.json      the ids of the files already handled for this client (and where they were saved)
+<dest>/<client>/<year>/<personal|business/<name>>/<from_client|to_client|internal>/file_map.json     metadata of each file in the section, for agents
+<dest>/<client>/<year>/.../<redacted|unredacted>/<file>
+```
+
+- **Stopped or failed? Run the same thing again** on the same folder. Clients marked `done` are skipped, the rest continue, and files already in a client's ledger are not downloaded
+  again. If 5 files or clients in a row cannot reach the server the run stops by itself (TUI: red message; CLI: exit code 5, `interrupted: "network"`); run it again when the connection is back.
+  A single bad file never stops the run: that client is marked `failed` (and tried again next time) and the next client goes on. TUI: **Stop** finishes the file in progress and keeps the plan.
+- **New files later**: when every client is `done`, running it again starts a new *pass*: it lists the clients again and downloads only the files that are not in a ledger yet.
+- **Fresh download**: point it at a new folder. Nothing outside the folder is read.
+- An unfinished folder cannot be continued with different options (clients, year, kinds, real names): that would mix two runs. The message says so (CLI exit code 7). Damaged state files are
+  never replaced silently (exit code 7): move the damaged file away to start that part over.
+- Files that cannot be redacted go to `unredacted/` as always, are recorded in the ledger (they are not tried again) and listed in the result (exit code 6).
+- **The same records for a single-client download**: `export-files` / the Download page also write `file_map.json` and `downloaded_files.json` into the client folder, so a client's folder looks the same whichever way it was downloaded (only `bulk_run.json` belongs to bulk). A single download always downloads what you ask for (it never skips); the ledger it leaves lets a later bulk run skip those files. Files saved with redaction switched off (TUI) are in the map but not in the ledger, so a bulk run still redacts them.
+- **`file_map.json`** (one per section folder) lists every file saved there with `file`, `file_id`, `file_type` (W2, 1099-INT... as filed in AccountantWS), `extension`, `year`, `category`,
+  `business_name`, `upload_type`, `section`, `client_id`, `version`, `uploaded_at`, `redaction` (`redacted` / `not_redacted`), `agent_may_read` and the `redactions` counts. It holds no more than the
+  paths already show (names are redacted unless real names are used), and it tells an agent which files it must never open. `accountantws-tui usage` explains it to agents.
+- The TUI uses real names for the folders by default (easy to find), the CLI uses `client_<id>` unless `--real-names` is given. `bulk_run.json` is readable by you only.
 
 ## Adding a feature (a new page)
 

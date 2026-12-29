@@ -91,7 +91,7 @@ def test_a_crash_inside_redaction_leaves_nothing_in_the_redacted_folder(tmp_path
     monkeypatch.setattr(PdfRedactor, "_verify", boom)   # runs after the output file was written
     report = _exporter(server, tmp_path).export(_request(tmp_path))
     assert report.unredactable and "unexpectedly" in report.unredactable[0].reason and not report.saved
-    files = [p for p in (tmp_path / "out").rglob("*") if p.is_file()]
+    files = [p for p in (tmp_path / "out").rglob("*") if p.is_file() and p.suffix != ".json"]   # the records (file_map, ledger) are not downloaded files
     assert [p.parent.name for p in files] == ["unredacted"] and not list((tmp_path / "out").rglob("redacted/*"))   # only the raw copy, in its own folder
 
 

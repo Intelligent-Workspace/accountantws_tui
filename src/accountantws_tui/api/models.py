@@ -32,6 +32,16 @@ class Client:
 
 
 @dataclass(frozen=True)
+class Business:
+    """A business a client owns. The type (S Corp, LLC...) belongs to the business, not to the client."""
+
+    id: int
+    client_id: int
+    name: str
+    type_name: str
+
+
+@dataclass(frozen=True)
 class ClientFile:
     id: int
     client_id: int

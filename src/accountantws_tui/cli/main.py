@@ -11,7 +11,7 @@ import httpx
 
 from ..api import ApiError, ApiSession, AuthenticationError
 from ..config import DEFAULT_PATH, Settings
-from ..domain import ClientNotFoundError
+from ..domain import ClientNotFoundError, StateFileError
 from ..services import Services
 from .commands import Command, default_commands
 from .connection import add_common_arguments, add_output_arguments, resolve_connection
@@ -56,6 +56,9 @@ def main(argv: Sequence[str], *, env: Mapping[str, str] | None = None, stdin: Te
     except AuthenticationError as error:
         out.error("login_failed", f"Login failed: {error}", ExitCode.LOGIN_FAILED)
         return ExitCode.LOGIN_FAILED
+    except StateFileError as error:
+        out.error("state_file", str(error), ExitCode.STATE_FILE)
+        return ExitCode.STATE_FILE
     except ClientNotFoundError as error:
         out.error("client_not_found", str(error), ExitCode.NOT_FOUND)
         return ExitCode.NOT_FOUND

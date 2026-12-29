@@ -51,6 +51,7 @@ class PdfRedactor:
             counts: Counter = Counter()
             expected = Expectations()
             for index in range(document.page_count):
+                self._kit.check_cancelled()
                 with self._whole_page_visible(document, index) as (page, visible):
                     counts += self._redact_page(page, visible, index, expected)
             self._strip_hidden_content(document)
@@ -208,6 +209,7 @@ class PdfRedactor:
             if any(document.metadata.get(k) for k in ("title", "author", "subject", "keywords", "creator", "producer")) or document.embfile_names():
                 raise CannotRedact("verification failed: document properties or attachments remain")
             for index in range(document.page_count):
+                self._kit.check_cancelled()
                 with self._whole_page_visible(document, index) as (page, visible):
                     layer = self._text_layer(page)
                     left = [p for piece in layer.split_where(lambda w: bool(TOKEN_WORD.match(w.text))) for p in self._kit.planner.plan_text_strict(piece)]
